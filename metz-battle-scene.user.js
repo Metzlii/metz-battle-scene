@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Metz Battle Scene
 // @namespace    metzlii
-// @version      1.0.1
+// @version      1.0.2
 // @description  Turns the battle window into one scene: your party on the left, the monsters on the right, everyone's own avatar and name color, and the numbers in two neat columns. Links with Metz Dungeon Stats for the damage meter.
 // @author       Metzli
 // @license      MIT
@@ -16,6 +16,7 @@
 // @grant        unsafeWindow
 // @noframes
 // ==/UserScript==
+// 1.0.2 (2026-12-31): The background follows the fight on screen. A solo planet queued in front of the party no longer decides it.
 // 1.0.1 (2026-12-31): Mana Spring and Shield Bash show their buff on your side, not as a debuff on the monsters.
 // 1.0 (2026-12-30): first release.
 
@@ -246,9 +247,14 @@
         black_bear: "bear_with_it",
         centaur_archer: "jungle_planet",
         chimerical_den: "chimerical_den",
+        chronofrost_sorcerer: "sorcerers_tower",
         constellation_temple: "constellation_temple",
         crab: "aqua_planet",
+        crystal_colossus: "golem_cave",
+        demonic_overlord: "infernal_abyss",
         dragon_planet: "dragon_planet",
+        dusk_revenant: "twilight_zone",
+        elder_dragon: "dragon_planet",
         elementalist: "sorcerers_tower",
         enchanted_fortress: "enchanted_fortress",
         evergreen_dragon: "dragon_planet",
@@ -258,7 +264,9 @@
         fly: "smelly_planet",
         frog: "swamp_planet",
         frostfire_dragon: "dragon_planet",
+        giant_shoebill: "swamp_planet",
         gobo_boomy: "gobo_planet",
+        gobo_chieftain: "gobo_planet",
         gobo_planet: "gobo_planet",
         gobo_shooty: "gobo_planet",
         gobo_slashy: "gobo_planet",
@@ -273,7 +281,9 @@
         infernal_warlock: "infernal_abyss",
         jungle_planet: "jungle_planet",
         jungle_sprite: "jungle_planet",
+        luna_empress: "jungle_planet",
         magnetic_golem: "golem_cave",
+        marine_huntress: "aqua_planet",
         myconid: "jungle_planet",
         nom_nom: "aqua_planet",
         novice_sorcerer: "sorcerers_tower",
@@ -283,6 +293,7 @@
         polar_bear: "bear_with_it",
         porcupine: "smelly_planet",
         rat: "smelly_planet",
+        red_panda: "bear_with_it",
         sea_snail: "aqua_planet",
         sinister_circus: "sinister_circus",
         skunk: "smelly_planet",
@@ -295,6 +306,7 @@
         stalactite_golem: "golem_cave",
         swamp_planet: "swamp_planet",
         swampy: "swamp_planet",
+        the_watcher: "planet_of_the_eyes",
         treant: "jungle_planet",
         turtle: "aqua_planet",
         twilight_zone: "twilight_zone",
@@ -492,11 +504,19 @@
     }
 
     // ---------------------------------------------------------------------------------------------------------------
-    // Which zone: the first combat action in the character's queue
+    // Which zone. The fight says whether it is a dungeon (waves count from 1) or a planet (always wave 0). The order of
+    // the queue does not: a solo planet can stay queued in front of the party's action.
     // ---------------------------------------------------------------------------------------------------------------
     const actions = new Map();
-    let zone = null,
-        tier = null;
+    const DUNGEON = new Set([
+        "chimerical_den",
+        "sinister_circus",
+        "enchanted_fortress",
+        "pirate_cove",
+        "constellation_temple",
+    ]);
+    let planet = null,
+        dungeon = null; // the first of each in the queue; the last one known when it has left the queue
     function readActions(list, whole) {
         if (!Array.isArray(list)) return;
         if (whole) actions.clear();
@@ -505,16 +525,20 @@
             if (a.isDone) actions.delete(a.id);
             else actions.set(a.id, a);
         }
-        const now = [...actions.values()]
+        const queued = [...actions.values()]
             .filter(a => /^\/actions\/combat\//.test(a.actionHrid))
-            .sort((a, b) => num(a.ordinal) - num(b.ordinal))[0];
-        if (now) {
-            zone = tail(now.actionHrid);
-            tier = num(now.difficultyTier);
-        }
+            .sort((a, b) => num(a.ordinal) - num(b.ordinal))
+            .map(a => tail(a.actionHrid));
+        planet = queued.find(z => !DUNGEON.has(z)) || planet;
+        dungeon = queued.find(z => DUNGEON.has(z)) || dungeon;
     }
-    // Without an action (another player's party, an old queue) a planet's monsters still name their planet.
-    const themeOf = () => ZONE_OF[zone] || (B && B.mobs.map(m => ZONE_OF[m.id]).find(Boolean)) || "plain";
+    // A planet's monsters live on that planet only, so they name it. A dungeon borrows monsters from the planets, so
+    // there the action does.
+    const themeOf = () => {
+        if (!B) return "plain";
+        if (B.wave > 0) return ZONE_OF[dungeon] || "plain";
+        return B.mobs.map(m => ZONE_OF[m.id]).find(Boolean) || ZONE_OF[planet] || "plain";
+    };
 
     // ---------------------------------------------------------------------------------------------------------------
     // Battle
@@ -3619,7 +3643,7 @@
                 const s = !!(last && last.linked);
                 if (s !== D.documentElement.hasAttribute("data-mbs-meter"))
                     D.documentElement.toggleAttribute("data-mbs-meter", s);
-                const k = `${zone}|${tier}|${B.id}|${B.wave}|${themeOf()}`;
+                const k = `${B.id}|${B.wave}|${themeOf()}`;
                 if (k !== stamp) {
                     stamp = k;
                     backdrop();
