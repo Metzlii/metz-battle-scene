@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Metz Battle Scene
 // @namespace    metzlii
-// @version      1.0
+// @version      1.0.1
 // @description  Turns the battle window into one scene: your party on the left, the monsters on the right, everyone's own avatar and name color, and the numbers in two neat columns. Links with Metz Dungeon Stats for the damage meter.
 // @author       Metzli
 // @license      MIT
@@ -16,6 +16,7 @@
 // @grant        unsafeWindow
 // @noframes
 // ==/UserScript==
+// 1.0.1 (2026-12-31): Mana Spring and Shield Bash show their buff on your side, not as a debuff on the monsters.
 // 1.0 (2026-12-30): first release.
 
 /*
@@ -234,6 +235,8 @@
         vampirism: ["s", "buff", "", "", 20, ["vampirism"]],
         water_strike: ["e", "damage", "water", "magic", 0, []],
     };
+    // Two hit the enemy but put their buff on the caster's own side.
+    const BUFF_TO = { mana_spring: "a", shield_bash: "s" };
     const ZONE_OF = {
         abyssal_imp: "infernal_abyss",
         alligator: "swamp_planet",
@@ -757,10 +760,11 @@
                 e.u.lastAb = id;
             }
             for (const e of p.gain) own.healed(e, u, id);
+            const to = a && (BUFF_TO[id] || a[0]);
             if (a && a[4] && a[5].length)
-                for (const x of a[0] === "s"
+                for (const x of to === "s"
                     ? [u]
-                    : a[0] === "a"
+                    : to === "a"
                       ? B[u.side].filter(v => !v.dead)
                       : p.loss.filter(e => e.n > 0).map(e => e.u))
                     putBuff(x, id, t + a[4] * 1000, t, a[1] === "damage" && x.side !== u.side);
