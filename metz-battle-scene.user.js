@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Metz Battle Scene
 // @namespace    metzlii
-// @version      1.0.2
+// @version      1.0.3
 // @description  Turns the battle window into one scene: your party on the left, the monsters on the right, everyone's own avatar and name color, and the numbers in two neat columns. Links with Metz Dungeon Stats for the damage meter.
 // @author       Metzli
 // @license      MIT
@@ -16,6 +16,7 @@
 // @grant        unsafeWindow
 // @noframes
 // ==/UserScript==
+// 1.0.3 (2026-12-31): An enemy that attacks the player with Provoke up shows Provoke for the 6 s its armor and resistances are down.
 // 1.0.2 (2026-12-31): The background follows the fight on screen. A solo planet queued in front of the party no longer decides it.
 // 1.0.1 (2026-12-31): Mana Spring and Shield Bash show their buff on your side, not as a debuff on the monsters.
 // 1.0 (2026-12-30): first release.
@@ -662,7 +663,7 @@
     // How much of the time each was up is kept, so one that is nearly always on can be left out.
     const BUFF_OF = {};
     for (const [id, a] of Object.entries(ABILITY)) for (const b of a[5]) BUFF_OF[b] = id;
-    function putBuff(u, id, until, from, bad) {
+    function putBuff(u, id, until, from, bad, long = ABILITY[id][4]) {
         const t = Date.now(),
             had = u.buffs.get(id),
             r = u.up.get(id) || { first: from, on: 0, end: from };
@@ -672,7 +673,7 @@
             r.end = until;
         }
         u.up.set(id, r);
-        if (until > t && (!had || until > had.until)) u.buffs.set(id, { until, bad, long: ABILITY[id][4] });
+        if (until > t && (!had || until > had.until)) u.buffs.set(id, { until, bad, long });
     }
     function readBuffs(u, map) {
         for (const b of Object.values(map || {})) {
@@ -750,6 +751,16 @@
             }
         share(acts.party, loss.mobs, gain.party);
         share(acts.mobs, loss.party, gain.mobs);
+        for (const { u } of acts.mobs) expose(u, m, loss, acts.party);
+    }
+    // Provoke's other half: whoever attacks its holder, hit, miss or parried, loses armor and resistances for 6 s. The
+    // game sends nothing for it. A parry takes nothing off the parrier: the attacker is hit and the parrier only listed.
+    function expose(mob, m, loss, acting) {
+        const t = Date.now(),
+            parried = !loss.party.length && loss.mobs.some(e => e.u === mob) && !acting.length,
+            hit = parried ? Object.keys(m.pMap || {}).map(i => B.party[i]) : loss.party.map(e => e.u);
+        const holds = u => u && u.buffs.has("provoke") && u.buffs.get("provoke").until > t;
+        if (mob.hp > 0 && hit.some(holds)) putBuff(mob, "provoke", t + 6000, t, true, 6);
     }
     // Who gets which hit when more than one acted in the message: one each to the single-target ones, the rest to the
     // one that hits everybody. Only the drawing and this script's own simple count hang on it.
