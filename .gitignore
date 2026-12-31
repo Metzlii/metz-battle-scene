@@ -1,0 +1,7 @@
+# Kept on this PC only: the parts the script was first built from, mockups, tests on recorded fights
+/src/
+/test/
+/game/
+/build*.mjs
+/gen-data.mjs
+/mockup*
