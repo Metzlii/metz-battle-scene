@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Metz Battle Scene
 // @namespace    metzlii
-// @version      1.0.3
+// @version      1.0.4
 // @description  Turns the battle window into one scene: your party on the left, the monsters on the right, everyone's own avatar and name color, and the numbers in two neat columns. Links with Metz Dungeon Stats for the damage meter.
 // @author       Metzli
 // @license      MIT
@@ -16,6 +16,7 @@
 // @grant        unsafeWindow
 // @noframes
 // ==/UserScript==
+// 1.0.4 (2027-01-01): The time in combat is back, next to the party DPS (with Metz Dungeon Stats).
 // 1.0.3 (2026-12-31): An enemy that attacks the player with Provoke up shows Provoke for the 6 s its armor and resistances are down.
 // 1.0.2 (2026-12-31): The background follows the fight on screen. A solo planet queued in front of the party no longer decides it.
 // 1.0.1 (2026-12-31): Mana Spring and Shield Bash show their buff on your side, not as a debuff on the monsters.
@@ -950,11 +951,11 @@
 /* a faint line half way to the next row */
 #mbs .erow:not(.ehead,:last-child)::after{content:"";position:absolute;left:calc(var(--pw)*-1 - 8px);right:0;bottom:calc(var(--gap)*-.5);border-bottom:1px solid rgba(230,239,243,.09)}
 #mbs .erow.hot{background:rgba(160,180,230,.1)}
-#mbs[data-open] :is(.hud,.col.party){z-index:5}#mbs[data-open] .total button{display:none}
+#mbs[data-open] :is(.hud,.col.party){z-index:5}#mbs[data-open] .total :is(button,i){display:none}
 #mbs .ehead{font-size:11px;color:var(--dim);height:22px;line-height:11px}#mbs .ehead span{display:grid;place-content:center;white-space:normal;padding:0 3px}
 #mbs .hud{position:absolute;z-index:3;left:8px;right:8px;top:4px;height:24px;pointer-events:none}
 #mbs .hud>*{pointer-events:auto;position:absolute;top:0;height:22px;line-height:22px;border-radius:4px;background:rgba(22,23,34,.8);white-space:nowrap}
-#mbs .total{left:0;display:flex;gap:5px;padding:0 6px}#mbs .total b{font-weight:500}#mbs .total small{color:var(--dim);font-size:11px}
+#mbs .total{left:0;display:flex;gap:5px;padding:0 6px}#mbs .total b{font-weight:500}#mbs .total small{color:var(--dim);font-size:11px}#mbs .total i{font-style:normal}#mbs .secs::before{content:"· "}
 #mbs .total button{border:0;background:none;color:#a9e9f1;font:inherit;font-size:11px;padding:0 3px;cursor:pointer;border-radius:3px}#mbs .total button:hover{background:rgba(230,239,243,.12)}
 #mbs .gear{right:0;width:24px;border:0;padding:2px;cursor:pointer;color:#a9b6ed}#mbs .gear svg{width:18px;height:18px;display:block;margin:auto}
 #mbs .pill{position:absolute;min-width:32px;height:21px;margin:-10px 0 0 -16px;padding:0 6px;border-radius:11px;font-size:13px;font-weight:500;line-height:21px;text-align:center;color:#fff}
@@ -1380,6 +1381,13 @@
         tipU = null,
         tipB = null,
         last = null;
+    const clock = secs => {
+        const s = Math.round(secs),
+            two = n => String(n).padStart(2, "0"),
+            h = Math.floor(s / 3600),
+            m = Math.floor((s % 3600) / 60);
+        return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+    };
     function drawMeter() {
         if (!stage || !B || D.hidden) return;
         const m = (last = meter()),
@@ -1393,7 +1401,8 @@
             }
         }
         setText(q.tn, fmt(m.total / m.secs));
-        q.mode.hidden = !m.linked;
+        q.mode.hidden = q.secs.hidden = !m.linked;
+        if (m.linked) setText(q.secs, clock(m.secs));
         if (m.linked) setText(q.mode, m.perRun ? "This run" : "All runs");
         for (const u of units())
             if (cfg.buffs) {
@@ -3477,7 +3486,7 @@
         stage = el("section");
         stage.id = "mbs";
         stage.setAttribute("aria-label", "Battle scene");
-        stage.innerHTML = `<svg class="bg" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true"></svg><canvas class="layer"></canvas><div class="layer actors"></div><canvas class="layer over"></canvas><div class="epan"></div><div class="hud"><div class="total"><b></b><small>party DPS</small><button type="button" class="mode" title="Switch between this run and all runs"></button><button type="button" class="reset" title="Start the meter again from zero">Reset</button></div><button type="button" class="gear" aria-label="Scene settings" aria-expanded="false">${GEAR}</button></div><div class="col party"></div><div class="col mobs"></div><div class="ext"></div><div class="layer pills"></div><div class="tip" hidden></div><div class="set" hidden></div>`;
+        stage.innerHTML = `<svg class="bg" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true"></svg><canvas class="layer"></canvas><div class="layer actors"></div><canvas class="layer over"></canvas><div class="epan"></div><div class="hud"><div class="total"><b></b><small><i>party </i>DPS</small><small class="secs" title="Time in combat the meter has counted" hidden></small><button type="button" class="mode" title="Switch between this run and all runs"></button><button type="button" class="reset" title="Start the meter again from zero">Reset</button></div><button type="button" class="gear" aria-label="Scene settings" aria-expanded="false">${GEAR}</button></div><div class="col party"></div><div class="col mobs"></div><div class="ext"></div><div class="layer pills"></div><div class="tip" hidden></div><div class="set" hidden></div>`;
         const f = s => stage.querySelector(s),
             cv = stage.querySelectorAll("canvas");
         Object.assign(q, {
@@ -3494,6 +3503,7 @@
             tip: f(".tip"),
             set: f(".set"),
             tn: f(".total b"),
+            secs: f(".secs"),
             mode: f(".mode"),
             gear: f(".gear"),
         });
